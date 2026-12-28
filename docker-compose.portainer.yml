@@ -30,9 +30,6 @@ services:
       - saatci_net
 
   scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile
     image: saatci-dental-platform:latest
     pull_policy: never
     container_name: saatci-dental-scheduler
