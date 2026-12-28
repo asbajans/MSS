@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-primary: #1b3a4b;
+  --brand-primary-dark: #122835;
+  --brand-accent: #0d9488;
+  --brand-accent-light: #ccfbf1;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #faf9f6;
+  color: #1f2937;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Styled clinical tables in imported blog & treatment prose */
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.prose h2 {
+  scroll-margin-top: 6rem;
+}
+
+.prose a:hover {
+  color: var(--brand-primary);
+}
