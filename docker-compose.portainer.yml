@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: saatci-dental-platform:latest
+    pull_policy: build
     container_name: saatci-dental-web
     restart: unless-stopped
     ports:
@@ -33,6 +34,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: saatci-dental-platform:latest
+    pull_policy: never
     container_name: saatci-dental-scheduler
     restart: unless-stopped
     depends_on:
