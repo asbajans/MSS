@@ -813,6 +813,22 @@ export function AdminDashboard({ username }: { username: string }) {
             </div>
 
             <div className="border-t border-slate-200 pt-5 space-y-4">
+              <h3 className="font-bold text-slate-900">Saatçi CRM Form Entegrasyonu</h3>
+              <p className="text-xs text-slate-500">
+                Web sitesindeki tüm iletişim ve randevu formları önce yerel veritabanına yedeklenir, ardından bu CRM formuna otomatik gönderilir. Hem paylaşım linki (<code>/f/TOKEN</code>) hem de API adresi kabul edilir. Boş bırakırsanız gönderim devre dışı kalır.
+              </p>
+              <div className="text-sm">
+                <label className="block font-medium text-slate-700 mb-1">Saatçi CRM Form Bağlantısı (URL)</label>
+                <input
+                  value={String(siteForm.seo?.crmFormUrl ?? '')}
+                  onChange={(e) => setSiteForm({ ...siteForm, seo: { ...siteForm.seo, crmFormUrl: e.target.value.trim() } })}
+                  placeholder="https://saatci.asb.web.tr/f/k55uggEja8pRREPYBGe1cjpV"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-5 space-y-4">
               <h3 className="font-bold text-slate-900">Doğrulama & Analitik (Search Console, Analytics, Ads, Bing)</h3>
               <p className="text-xs text-slate-500">
                 Her domain için ayrı kaydedilir. Kaydettikten sonra ilgili panelde &quot;Doğrula&quot; butonuna basın. Alanlar boşsa hiçbir kod eklenmez.
@@ -1250,13 +1266,14 @@ export function AdminDashboard({ username }: { username: string }) {
                   <th className="px-4 py-3 text-start">Hasta</th>
                   <th className="px-4 py-3 text-start">İletişim</th>
                   <th className="px-4 py-3 text-start">Konu / Hekim</th>
+                  <th className="px-4 py-3 text-start">CRM</th>
                   <th className="px-4 py-3 text-start">Durum</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {leads.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-slate-400">Henüz form talebi yok.</td>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">Henüz form talebi yok.</td>
                   </tr>
                 ) : (
                   leads.map((l) => (
@@ -1273,6 +1290,19 @@ export function AdminDashboard({ username }: { username: string }) {
                       <td className="px-4 py-3 text-xs">
                         <div>{String(l.treatment_interest || l.doctor_slug || '—')}</div>
                         <div className="text-slate-500 truncate max-w-xs">{String(l.message)}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {l.crm_status === 'synced' ? (
+                          <span className="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 font-semibold" title={String(l.crm_response || '')}>
+                            CRM ✓
+                          </span>
+                        ) : l.crm_status === 'error' ? (
+                          <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-0.5 font-semibold" title={String(l.crm_response || '')}>
+                            CRM Hata
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <select

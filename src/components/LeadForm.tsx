@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, AlertCircle, Send } from 'lucide-react';
+import { readAttribution } from './AttributionTracker';
 import type { UiDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/types';
 
@@ -52,6 +53,7 @@ export function LeadForm({
           treatment_interest: treatmentInterest,
           message,
           kvkk_accepted: kvkkAccepted,
+          tracking: readAttribution(),
         }),
       });
       const data = await resp.json();
@@ -59,6 +61,15 @@ export function LeadForm({
         setStatus('error');
         setErrMsg(data.error || dict.formError);
         return;
+      }
+      // Fire conversion events if analytics/pixel tags are configured
+      if (typeof window !== 'undefined') {
+        const w = window as unknown as {
+          gtag?: (...args: unknown[]) => void;
+          fbq?: (...args: unknown[]) => void;
+        };
+        w.gtag?.('event', 'generate_lead', { event_category: 'form', page_path: sourcePage });
+        w.fbq?.('track', 'Lead');
       }
       setStatus('success');
       setFullName('');

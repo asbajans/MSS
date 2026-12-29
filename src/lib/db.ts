@@ -224,6 +224,33 @@ function initSchema(db: Database.Database) {
       finished_at TEXT NOT NULL DEFAULT ''
     );
   `);
+
+  // Safe migrations for existing SQLite volumes
+  const leadCols = db.prepare('PRAGMA table_info(leads)').all() as Array<{ name: string }>;
+  const hasCrmStatus = leadCols.some((c) => c.name === 'crm_status');
+  const hasCrmResponse = leadCols.some((c) => c.name === 'crm_response');
+  if (!hasCrmStatus) {
+    db.exec("ALTER TABLE leads ADD COLUMN crm_status TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasCrmResponse) {
+    db.exec("ALTER TABLE leads ADD COLUMN crm_response TEXT NOT NULL DEFAULT ''");
+  }
+
+  // Seed default Saatçi CRM form URL on primary site only if unset (undefined)
+  const primarySite = db
+    .prepare("SELECT id, seo_settings_json FROM sites WHERE slug = 'saatci-dental' OR is_default = 1 ORDER BY is_default DESC, id ASC LIMIT 1")
+    .get() as { id: number; seo_settings_json: string } | undefined;
+  if (primarySite) {
+    try {
+      const seo = JSON.parse(primarySite.seo_settings_json || '{}') as Record<string, unknown>;
+      if (seo.crmFormUrl === undefined) {
+        seo.crmFormUrl = 'https://saatci.asb.web.tr/f/k55uggEja8pRREPYBGe1cjpV';
+        db.prepare('UPDATE sites SET seo_settings_json = ? WHERE id = ?').run(JSON.stringify(seo), primarySite.id);
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
 }
 
 export function getDb(): Database.Database {

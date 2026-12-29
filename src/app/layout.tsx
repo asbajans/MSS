@@ -5,6 +5,7 @@ import './globals.css';
 import Script from 'next/script';
 import { resolveSiteByHost } from '@/lib/site';
 import { parseSeoSettings } from '@/lib/db';
+import { AttributionTracker } from '@/components/AttributionTracker';
 
 const inter = Inter({
   subsets: ['latin', 'latin-ext'],
@@ -85,6 +86,7 @@ export default async function RootLayout({
             <Script id="gtag-init" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());${ga4 ? `gtag('config','${ga4}');` : ''}${ads ? `gtag('config','${ads}');` : ''}`}</Script>
           </>
         )}
+        <AttributionTracker />
         {children}
       </body>
     </html>

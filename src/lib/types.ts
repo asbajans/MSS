@@ -24,6 +24,7 @@ export interface SeoSettings {
   ga4Id?: string; // G-XXXXXXX
   adsId?: string; // AW-XXXXXXXXX
   gtmId?: string; // GTM-XXXXXXX
+  crmFormUrl?: string; // e.g. https://saatci.asb.web.tr/f/{token}
 }
 
 export interface Site {
@@ -183,6 +184,8 @@ export interface LeadRecord {
   message: string;
   kvkk_accepted: number;
   status: 'new' | 'contacted' | 'booked' | 'archived';
+  crm_status?: string;
+  crm_response?: string;
   created_at: string;
 }
 

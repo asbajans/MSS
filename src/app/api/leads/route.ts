@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
+import { getDb, parseSeoSettings } from '@/lib/db';
 import { getRequestSite } from '@/lib/site';
+import { forwardLeadToCrm, type CrmAttribution } from '@/lib/crm';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
       treatment_interest?: string;
       message?: string;
       kvkk_accepted?: boolean;
+      tracking?: CrmAttribution;
     };
 
     const fullName = String(body.full_name || '').trim();
@@ -30,6 +32,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'KVKK bilgilendirmesi onaylanmalıdır.' }, { status: 400 });
     }
 
+    const locale = String(body.locale || 'tr').slice(0, 5);
+    const sourcePage = String(body.source_page || '').slice(0, 200);
+    const email = String(body.email || '').trim().slice(0, 120);
+    const country = String(body.country || '').trim().slice(0, 80);
+    const doctorSlug = String(body.doctor_slug || '').trim().slice(0, 80);
+    const preferredDate = String(body.preferred_date || '').trim().slice(0, 40);
+    const treatmentInterest = String(body.treatment_interest || '').trim().slice(0, 120);
+    const message = String(body.message || '').trim().slice(0, 1500);
+
     const db = getDb();
     const info = db
       .prepare(
@@ -40,20 +51,52 @@ export async function POST(req: NextRequest) {
       )
       .run(
         site.id,
-        String(body.locale || 'tr').slice(0, 5),
-        String(body.source_page || '').slice(0, 200),
+        locale,
+        sourcePage,
         fullName.slice(0, 120),
         phone.slice(0, 40),
-        String(body.email || '').trim().slice(0, 120),
-        String(body.country || '').trim().slice(0, 80),
-        String(body.doctor_slug || '').trim().slice(0, 80),
-        String(body.preferred_date || '').trim().slice(0, 40),
-        String(body.treatment_interest || '').trim().slice(0, 120),
-        String(body.message || '').trim().slice(0, 1500),
+        email,
+        country,
+        doctorSlug,
+        preferredDate,
+        treatmentInterest,
+        message,
         1
       );
 
-    return NextResponse.json({ ok: true, id: Number(info.lastInsertRowid) }, { status: 201 });
+    const leadId = Number(info.lastInsertRowid);
+
+    // Forward to Saatçi CRM (non-blocking for local lead retention)
+    const seoSettings = parseSeoSettings(site);
+    const crmFormUrl =
+      seoSettings.crmFormUrl !== undefined
+        ? seoSettings.crmFormUrl
+        : process.env.CRM_FORM_URL || 'https://saatci.asb.web.tr/f/k55uggEja8pRREPYBGe1cjpV';
+
+    const crmResult = await forwardLeadToCrm(crmFormUrl, {
+      fullName,
+      phone,
+      email,
+      country,
+      locale,
+      sourcePage,
+      doctorSlug,
+      preferredDate,
+      treatmentInterest,
+      message,
+      tracking: body.tracking,
+    });
+
+    db.prepare('UPDATE leads SET crm_status = ?, crm_response = ? WHERE id = ?').run(
+      crmResult.status,
+      crmResult.detail.slice(0, 500),
+      leadId
+    );
+
+    return NextResponse.json(
+      { ok: true, id: leadId, crmSynced: crmResult.status === 'synced' },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Server error' },
