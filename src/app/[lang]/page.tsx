@@ -72,8 +72,8 @@ export default async function HomePage({
 
       {/* HERO */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#F4F8F9] via-white to-[#EDF4F2] border-b border-slate-200/70">
-        <div className="max-w-7xl mx-auto px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
+        <div className="max-w-7xl mx-auto px-6 pt-12 pb-0 lg:pt-16 lg:pb-0 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center lg:items-end">
+          <div className="lg:col-span-7 space-y-6 pb-8 lg:pb-16">
             <div className="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 px-4 py-1.5 text-xs font-semibold text-brand-primary shadow-sm">
               <ShieldCheck className="w-4 h-4 text-brand-accent" />
               <span>{copy.eyebrow}</span>
@@ -100,22 +100,19 @@ export default async function HomePage({
                 <ArrowRight className="w-4 h-4" />
               </a>
             </div>
-            <div className="flex flex-wrap items-center gap-5 pt-4">
-              <img src="/images/badges/ministry.webp" alt="Ministry of Health" className="h-10 w-auto object-contain opacity-90" />
-              <img src="/images/badges/slow-dentistry.webp" alt="Slow Dentistry" className="h-10 w-auto object-contain opacity-90" />
-              <img src="/images/badges/aacd.webp" alt="AACD" className="h-10 w-auto object-contain opacity-90" />
-              <img src="/images/brand/healthturkiye.png" alt="Health Türkiye" className="h-8 w-auto object-contain opacity-90" />
+            <div className="flex flex-wrap items-center gap-6 pt-4">
+              <img src="/images/badges/ministry.webp" alt="Ministry of Health" className="h-10 w-auto object-contain brightness-0 opacity-70 hover:opacity-100 transition-opacity" />
+              <img src="/images/badges/slow-dentistry.webp" alt="Slow Dentistry" className="h-10 w-auto object-contain brightness-0 opacity-70 hover:opacity-100 transition-opacity" />
+              <img src="/images/badges/aacd.webp" alt="AACD" className="h-10 w-auto object-contain brightness-0 opacity-70 hover:opacity-100 transition-opacity" />
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative">
-            <div className="rounded-3xl overflow-hidden shadow-2xl border border-white bg-white">
-              <img
-                src={imgs['img.hero']}
-                alt={page.h1}
-                className="w-full h-[380px] lg:h-[460px] object-cover"
-              />
-            </div>
+          <div className="lg:col-span-5 relative flex items-end justify-center">
+            <img
+              src={imgs['img.hero']}
+              alt={page.h1}
+              className="w-full max-w-[520px] mx-auto h-auto object-contain block"
+            />
           </div>
         </div>
       </section>
@@ -130,11 +127,22 @@ export default async function HomePage({
           locale={locale}
           placeholder={dict.searchPlaceholder}
           buttonText={dict.searchButton}
-          topics={copy.topics.map((t) => ({
-            number: t.number,
-            label: t.label,
-            href: encodePathSegments(t.slug),
-          }))}
+          topics={copy.topics.map((t) => {
+            const topicImageMap: Record<string, string> = {
+              '01': '/images/treatments/implant.jpg',
+              '02': '/images/treatments/periodontology.png',
+              '03': '/images/treatments/whitening-care-v1.webp',
+              '04': '/images/treatments/pedodontics.jpg',
+              '05': '/images/treatments/orthodontics.jpg',
+              '06': '/images/treatments/jaw-surgery.jpg',
+            };
+            return {
+              number: t.number,
+              label: t.label,
+              href: encodePathSegments(t.slug),
+              image: topicImageMap[t.number] || '/images/about/clinic-room.jpg',
+            };
+          })}
         />
       </section>
 

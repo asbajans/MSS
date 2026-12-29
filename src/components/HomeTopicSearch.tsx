@@ -9,6 +9,7 @@ interface TopicLink {
   number: string;
   label: string;
   href: string;
+  image: string;
 }
 
 export function HomeTopicSearch({
@@ -34,19 +35,29 @@ export function HomeTopicSearch({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {topics.map((t) => (
           <a
             key={t.number}
             href={t.href}
-            className="group rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-accent hover:shadow-md transition-all flex flex-col justify-between min-h-[104px]"
+            className="group rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-brand-accent hover:shadow-lg transition-all flex flex-col"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-400">
-              <span>{t.number}</span>
-              <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-brand-accent transition-colors" />
+            <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+              <img
+                src={t.image}
+                alt={t.label}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                loading="lazy"
+              />
+              <span className="absolute top-2 start-2 rounded-full bg-white/90 backdrop-blur-sm px-2 py-0.5 text-[10px] font-bold text-brand-primary shadow-sm">
+                {t.number}
+              </span>
             </div>
-            <div className="text-sm font-semibold text-brand-primary group-hover:text-brand-accent transition-colors leading-snug mt-3">
-              {t.label}
+            <div className="p-3.5 flex items-center justify-between gap-2 flex-1">
+              <div className="text-sm font-semibold text-brand-primary group-hover:text-brand-accent transition-colors leading-snug">
+                {t.label}
+              </div>
+              <ArrowUpRight className="w-4 h-4 shrink-0 text-slate-300 group-hover:text-brand-accent transition-colors" />
             </div>
           </a>
         ))}

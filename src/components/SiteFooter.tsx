@@ -33,10 +33,14 @@ export function SiteFooter({
                 <span>{dict.healthTourismBadge}: {site.certificate_no}</span>
               </div>
             )}
-            <div className="flex items-center gap-3 pt-2">
-              <img src="/images/badges/ministry.webp" alt="Ministry of Health" className="h-9 w-auto rounded bg-white/90 p-1" />
-              <img src="/images/badges/slow-dentistry.webp" alt="Slow Dentistry" className="h-9 w-auto rounded bg-white/90 p-1" />
-              <img src="/images/badges/aacd.webp" alt="AACD" className="h-9 w-auto rounded bg-white/90 p-1" />
+            <div className="pt-2">
+              <div className="inline-block rounded-2xl bg-white px-5 py-3 shadow-sm">
+                <img
+                  src="/images/brand/healthturkiye.png"
+                  alt="Health Türkiye"
+                  className="h-16 sm:h-20 w-auto object-contain"
+                />
+              </div>
             </div>
           </div>
 
