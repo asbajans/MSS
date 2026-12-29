@@ -1,6 +1,14 @@
 import { MapPin, Phone, Mail, Clock, ShieldCheck, MessageCircle } from 'lucide-react';
+import { CookiePrefsButton } from './CookiePrefsButton';
 import type { UiDictionary } from '@/lib/i18n';
 import type { Locale, Site } from '@/lib/types';
+
+const PREFS_LABEL: Record<Locale, string> = {
+  tr: 'Ziyaret ölçümü tercihleri',
+  en: 'Visit measurement preferences',
+  de: 'Einstellungen zur Besuchsmessung',
+  ar: 'تفضيلات قياس الزيارة',
+};
 
 export function SiteFooter({
   site,
@@ -102,7 +110,8 @@ export function SiteFooter({
         <div className="border-t border-white/10">
           <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
             <span>© {year} {site.name}. {dict.allRights}</span>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <CookiePrefsButton label={PREFS_LABEL[locale] || PREFS_LABEL.tr} />
               <a href="/sitemap.xml" className="hover:text-white">Sitemap</a>
               <a href="/llms.txt" className="hover:text-white">llms.txt</a>
               <a href={`/${locale}/feed.xml`} className="hover:text-white">RSS</a>

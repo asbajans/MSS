@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import Script from 'next/script';
 import { resolveSiteByHost } from '@/lib/site';
 import { parseSeoSettings } from '@/lib/db';
 import { AttributionTracker } from '@/components/AttributionTracker';
+import { CookieConsent } from '@/components/CookieConsent';
+import type { Locale } from '@/lib/types';
 
 const inter = Inter({
   subsets: ['latin', 'latin-ext'],
@@ -77,17 +78,14 @@ export default async function RootLayout({
       }
     >
       <body className="font-sans antialiased bg-[#FAF9F6] text-slate-800 min-h-screen flex flex-col">
-        {gtm && (
-          <Script id="gtm" strategy="afterInteractive">{`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtm}');`}</Script>
-        )}
-        {(ga4 || ads) && (
-          <>
-            <Script src={`https://www.googletagmanager.com/gtag/js?id=${ga4 || ads}`} strategy="afterInteractive" />
-            <Script id="gtag-init" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());${ga4 ? `gtag('config','${ga4}');` : ''}${ads ? `gtag('config','${ads}');` : ''}`}</Script>
-          </>
-        )}
         <AttributionTracker />
         {children}
+        <CookieConsent
+          locale={(['tr', 'en', 'de', 'ar'].includes(locale) ? locale : 'tr') as Locale}
+          ga4Id={ga4}
+          adsId={ads}
+          gtmId={gtm}
+        />
       </body>
     </html>
   );
