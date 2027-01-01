@@ -5,6 +5,8 @@ import type { Site } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
+const activeSiteRuns = new Set<number>();
+
 function getLocalHourAndDate(tz: string): { hour: number; dateStr: string } {
   try {
     const now = new Date();
@@ -58,22 +60,62 @@ export async function POST(req: NextRequest) {
       continue;
     }
 
+    if (activeSiteRuns.has(site.id)) {
+      results.push({ domain: site.primary_domain, action: 'already_running' });
+      continue;
+    }
+
+    // Clear stale running locks older than 5 minutes
+    db.prepare(
+      `UPDATE cron_runs
+       SET status = 'error', summary = 'Timed out (stale lock cleared)', finished_at = datetime('now')
+       WHERE site_id = ? AND job_type = 'daily_publish' AND status = 'running'
+         AND finished_at IS NULL AND started_at <= datetime('now', '-5 minutes')`
+    ).run(site.id);
+
+    const currentlyRunning = db
+      .prepare(
+        `SELECT id FROM cron_runs
+         WHERE site_id = ? AND job_type = 'daily_publish' AND status = 'running'
+           AND finished_at IS NULL LIMIT 1`
+      )
+      .get(site.id);
+    if (currentlyRunning) {
+      results.push({ domain: site.primary_domain, action: 'already_running' });
+      continue;
+    }
+
     // Check if already succeeded today
     const alreadyRan = db
       .prepare(
         `SELECT id FROM cron_runs
          WHERE site_id = ? AND job_type = 'daily_publish' AND status = 'success'
-         AND started_at LIKE ? LIMIT 1`
+           AND (summary LIKE ? OR started_at LIKE ?) LIMIT 1`
       )
-      .get(site.id, `${dateStr}%`);
+      .get(site.id, `[${dateStr}]%`, `${dateStr}%`);
     if (alreadyRan) {
       results.push({ domain: site.primary_domain, action: 'already_published_today' });
       continue;
     }
 
+    // Cooldown after recent error to prevent hammering Gemini every minute
+    const recentError = db
+      .prepare(
+        `SELECT id FROM cron_runs
+         WHERE site_id = ? AND job_type = 'daily_publish' AND status = 'error'
+           AND finished_at > datetime('now', '-10 minutes')
+         ORDER BY id DESC LIMIT 1`
+      )
+      .get(site.id);
+    if (recentError) {
+      results.push({ domain: site.primary_domain, action: 'cooldown_after_error' });
+      continue;
+    }
+
+    activeSiteRuns.add(site.id);
     const runInfo = db
-      .prepare("INSERT INTO cron_runs (site_id, job_type, status, summary, started_at) VALUES (?, 'daily_publish', 'running', 'Starting daily SEO/GEO publish', ?)")
-      .run(site.id, `${dateStr}T${String(hour).padStart(2, '0')}:00:00Z`);
+      .prepare("INSERT INTO cron_runs (site_id, job_type, status, summary) VALUES (?, 'daily_publish', 'running', ?)")
+      .run(site.id, `[${dateStr}] Starting daily SEO/GEO publish`);
     const runId = Number(runInfo.lastInsertRowid);
 
     try {
@@ -88,7 +130,7 @@ export async function POST(req: NextRequest) {
       }
 
       const out = await generateAndPublishTopic(site);
-      const summary = `Published ${out.publishedUrls.length} localized URLs (${out.translationGroup}) & dispatched ${out.indexingCount} indexing events.`;
+      const summary = `[${dateStr}] Published ${out.publishedUrls.length} localized URLs (${out.translationGroup}) & dispatched ${out.indexingCount} indexing events.`;
       db.prepare("UPDATE cron_runs SET status = 'success', summary = ?, finished_at = datetime('now') WHERE id = ?").run(
         summary,
         runId
@@ -97,10 +139,12 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       db.prepare("UPDATE cron_runs SET status = 'error', summary = ?, finished_at = datetime('now') WHERE id = ?").run(
-        msg.slice(0, 500),
+        `[${dateStr}] ${msg}`.slice(0, 500),
         runId
       );
       results.push({ domain: site.primary_domain, action: 'error', detail: msg });
+    } finally {
+      activeSiteRuns.delete(site.id);
     }
   }
 

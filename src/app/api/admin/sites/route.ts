@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       indexnowKey: crypto.randomBytes(16).toString('hex'),
       websubEnabled: true,
       aiProvider: 'gemini',
-      aiModel: 'gemini-2.0-flash',
+      aiModel: 'gemini-3.8-flash',
       dailyPublishEnabled: false,
       publishHour: 9,
       publishTimezone: 'Europe/Istanbul',

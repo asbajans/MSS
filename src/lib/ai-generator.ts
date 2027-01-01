@@ -31,10 +31,25 @@ function getAiConfig(site: Site) {
   const model = (
     s.aiModel ||
     process.env.AI_MODEL ||
-    (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.0-flash')
+    (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-3.8-flash')
   ).trim();
   const baseUrl = (s.aiBaseUrl || process.env.AI_BASE_URL || '').trim();
   return { provider, apiKey, model, baseUrl };
+}
+
+const LOCALE_LANGUAGE_NAMES: Record<Locale, string> = {
+  tr: 'Turkish',
+  en: 'English',
+  de: 'German',
+  ar: 'Arabic',
+};
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientStatus(status: number) {
+  return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
 async function callLlmJson(site: Site, systemPrompt: string, userPrompt: string): Promise<string> {
@@ -43,69 +58,105 @@ async function callLlmJson(site: Site, systemPrompt: string, userPrompt: string)
     throw new Error('AI API anahtarı ayarlanmamış. /admin > Domain Ayarları bölümünden Gemini veya OpenAI anahtarı ekleyin.');
   }
 
-  if (cfg.provider === 'gemini') {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: 0.55,
-          responseMimeType: 'application/json',
+  const maxAttempts = 2;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const startedAt = Date.now();
+    try {
+      if (cfg.provider === 'gemini') {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              temperature: 0.55,
+              maxOutputTokens: 8192,
+              responseMimeType: 'application/json',
+            },
+          }),
+          signal: AbortSignal.timeout(85000),
+        });
+        const text = await resp.text();
+        if (!resp.ok) {
+          if (attempt < maxAttempts && isTransientStatus(resp.status)) {
+            await sleep(2500);
+            continue;
+          }
+          throw new Error(`Gemini API HTTP ${resp.status}: ${text.slice(0, 400)}`);
+        }
+        const json = JSON.parse(text) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const out = json.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!out) throw new Error('Gemini returned empty response');
+        return out;
+      }
+
+      // OpenAI or custom OpenAI-compatible endpoint
+      const url = cfg.baseUrl
+        ? `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`
+        : 'https://api.openai.com/v1/chat/completions';
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.apiKey}`,
         },
-      }),
-      signal: AbortSignal.timeout(90000),
-    });
-    const text = await resp.text();
-    if (!resp.ok) {
-      throw new Error(`Gemini API HTTP ${resp.status}: ${text.slice(0, 400)}`);
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.55,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(85000),
+      });
+      const text = await resp.text();
+      if (!resp.ok) {
+        if (attempt < maxAttempts && isTransientStatus(resp.status)) {
+          await sleep(2500);
+          continue;
+        }
+        throw new Error(`OpenAI API HTTP ${resp.status}: ${text.slice(0, 400)}`);
+      }
+      const json = JSON.parse(text) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const out = json.choices?.[0]?.message?.content;
+      if (!out) throw new Error('OpenAI returned empty response');
+      return out;
+    } catch (err) {
+      const elapsed = Date.now() - startedAt;
+      const isHttpFatal =
+        err instanceof Error &&
+        /(Gemini|OpenAI) API HTTP (400|401|403|404)/.test(err.message);
+      if (isHttpFatal || attempt >= maxAttempts || elapsed > 40000) {
+        throw err;
+      }
+      await sleep(2500);
     }
-    const json = JSON.parse(text) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const out = json.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!out) throw new Error('Gemini returned empty response');
-    return out;
   }
 
-  // OpenAI or custom OpenAI-compatible endpoint
-  const url = cfg.baseUrl
-    ? `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`
-    : 'https://api.openai.com/v1/chat/completions';
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: cfg.model,
-      temperature: 0.55,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    }),
-    signal: AbortSignal.timeout(90000),
-  });
-  const text = await resp.text();
-  if (!resp.ok) {
-    throw new Error(`OpenAI API HTTP ${resp.status}: ${text.slice(0, 400)}`);
-  }
-  const json = JSON.parse(text) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const out = json.choices?.[0]?.message?.content;
-  if (!out) throw new Error('OpenAI returned empty response');
-  return out;
+  throw new Error('LLM request failed after retries');
 }
 
 function parseJsonLoose<T>(raw: string): T {
   const trimmed = raw.trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-  return JSON.parse(trimmed) as T;
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1)) as T;
+    }
+    throw new Error('Invalid JSON returned by AI model');
+  }
 }
 
 function pickLocalCoverImage(siteId: number, category: string): string {
@@ -165,46 +216,61 @@ export async function generateAndPublishTopic(
       .prepare("SELECT locale, path, h1 FROM blog_posts WHERE site_id = ? AND status = 'published' ORDER BY published_at DESC LIMIT 40")
       .all(site.id) as Array<{ locale: string; path: string; h1: string }>;
 
-    const internalContext = {
-      treatments: existingTreatments.slice(0, 48).map((t) => `[${t.locale}] ${t.h1} -> ${t.path}`),
-      recentBlogs: recentBlogs.slice(0, 24).map((b) => `[${b.locale}] ${b.h1} -> ${b.path}`),
-    };
-
     const systemPrompt = `You are a senior evidence-based dental medical editor and SEO/GEO specialist writing for ${site.name} (${site.district}, ${site.city}).
 Rules:
 - STRICT clinical ethics: Never promise guaranteed results, 100% success rates, painless procedures, or lifetime warranties. State that diagnosis and treatment depend on clinical examination.
 - GEO (Generative Engine Optimization): Begin with a direct 2-3 sentence answer in "geo_summary" that AI search engines (ChatGPT, Perplexity, Google AI Overviews, Gemini) can cite directly.
-- Structure html_content cleanly with <h2>, <h3>, <p>, <ul><li>, at least one comparison/summary <table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>, an FAQ section titled appropriately in each language (using <h2> + <h3> question + <p> answer so FAQPage JSON-LD extracts automatically), at least 2 internal links to the clinic's treatment/blog paths provided, and at least 2 authoritative external medical references (ADA, NHS, NIDCR, FDA, EFP, PubMed, ITI).
-- Target 650-900 words per language.
+- Structure html_content cleanly with <h2>, <h3>, <p>, <ul><li>, at least one comparison/summary <table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>, an FAQ section titled appropriately in the target language (using <h2> + <h3> question + <p> answer so FAQPage JSON-LD extracts automatically), at least 2 internal links to the clinic's treatment/blog paths provided, and at least 2 authoritative external medical references (ADA, NHS, NIDCR, FDA, EFP, PubMed, ITI).
+- Target 650-850 words.
 - seo_title: 48-62 chars. meta_description: 135-155 chars.
 - Output strictly valid JSON matching the requested schema.`;
 
-    const userPrompt = `Create a cohesive multilingual patient guide for the following topic across these locales: ${locales.join(', ')}.
+    const localeResults = await Promise.all(
+      locales.map(async (loc) => {
+        const langName = LOCALE_LANGUAGE_NAMES[loc as Locale] || loc;
+        const locTreatments = existingTreatments
+          .filter((t) => t.locale === loc)
+          .slice(0, 16)
+          .map((t) => `${t.h1} -> ${t.path}`);
+        const locBlogs = recentBlogs
+          .filter((b) => b.locale === loc)
+          .slice(0, 10)
+          .map((b) => `${b.h1} -> ${b.path}`);
 
-Topic (Turkish): ${topic.topic_tr}
+        const userPrompt = `Write a comprehensive patient education guide ONLY in ${langName} (locale code: "${loc}").
+
+Topic (Turkish reference): ${topic.topic_tr}
 Primary Keyword: ${topic.primary_keyword || topic.topic_tr}
 Category: ${topic.category}
 Clinic: ${site.name} — ${site.address} — ${site.phone_primary}
 Health Tourism Certificate: ${site.certificate_no}
 
-Internal Link Candidates (use exact relative paths):
-${internalContext.treatments.slice(0, 20).join('\n')}
-${internalContext.recentBlogs.slice(0, 12).join('\n')}
+Internal Link Candidates (use exact relative paths for "${loc}"):
+${locTreatments.join('\n') || '(none)'}
+${locBlogs.join('\n') || '(none)'}
 
-Return JSON object with keys for each locale (${locales.map((l) => `"${l}"`).join(', ')}). Each locale object must contain:
+Return ONLY a JSON object with these exact keys:
 {
-  "slug": "url-safe-lowercase-hyphenated-slug",
-  "h1": "Clear patient-focused H1 heading",
-  "seo_title": "48-62 char SEO title",
-  "meta_description": "135-155 char compelling meta description",
-  "geo_summary": "2-3 sentence direct factual answer suitable for AI search citation",
-  "cover_alt": "Descriptive alt text for cover image",
-  "html_content": "Clean semantic HTML body (<p>, <h2>, <h3>, <ul>, <table>, FAQ section, internal links, external references, medical disclaimer)",
+  "slug": "url-safe-lowercase-hyphenated-slug-in-${loc}",
+  "h1": "Clear patient-focused H1 heading in ${langName}",
+  "seo_title": "48-62 char SEO title in ${langName}",
+  "meta_description": "135-155 char compelling meta description in ${langName}",
+  "geo_summary": "2-3 sentence direct factual answer in ${langName} suitable for AI search citation",
+  "cover_alt": "Descriptive alt text in ${langName} for cover image",
+  "html_content": "Clean semantic HTML body in ${langName} (<p>, <h2>, <h3>, <ul>, <table>, FAQ section, internal links, external references, medical disclaimer)",
   "sources": [{ "title": "Source name", "url": "https://..." }]
 }`;
 
-    const raw = await callLlmJson(site, systemPrompt, userPrompt);
-    const bundle = parseJsonLoose<GeneratedArticleBundle>(raw);
+        const raw = await callLlmJson(site, systemPrompt, userPrompt);
+        const payload = parseJsonLoose<GeneratedLocalePayload>(raw);
+        return [loc, payload] as const;
+      })
+    );
+
+    const bundle: GeneratedArticleBundle = {};
+    for (const [loc, payload] of localeResults) {
+      bundle[loc as Locale] = payload;
+    }
 
     const today = new Date().toISOString().slice(0, 10);
     const baseTrSlug = slugifyAscii(bundle.tr?.slug || topic.topic_tr) || `guide-${Date.now()}`;

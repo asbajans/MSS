@@ -127,7 +127,7 @@ export function AdminDashboard({ username }: { username: string }) {
 
   const notify = (type: 'ok' | 'err', msg: string) => {
     setToast({ type, msg });
-    setTimeout(() => setToast(null), 5000);
+    setTimeout(() => setToast(null), type === 'err' ? 12000 : 5000);
   };
 
   const loadSites = useCallback(async () => {
@@ -332,6 +332,8 @@ export function AdminDashboard({ username }: { username: string }) {
       void loadTopics();
     } catch (e) {
       notify('err', e instanceof Error ? e.message : 'İçerik üretim hatası');
+      void loadTopics();
+      void loadOverview();
     } finally {
       setBusy(false);
     }
@@ -732,7 +734,7 @@ export function AdminDashboard({ username }: { username: string }) {
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Model</label>
                   <input
-                    value={String(siteForm.seo?.aiModel || 'gemini-2.0-flash')}
+                    value={String(siteForm.seo?.aiModel || 'gemini-3.8-flash')}
                     onChange={(e) => setSiteForm({ ...siteForm, seo: { ...siteForm.seo, aiModel: e.target.value } })}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2"
                   />

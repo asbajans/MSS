@@ -5,7 +5,11 @@ const CRON_SECRET = process.env.CRON_SECRET || 'dev-cron-secret';
 
 console.log(`[scheduler] Started. Polling ${WEB_URL}/api/internal/cron/tick every minute.`);
 
+let inFlight = false;
+
 async function tick() {
+  if (inFlight) return;
+  inFlight = true;
   try {
     const resp = await fetch(`${WEB_URL}/api/internal/cron/tick`, {
       method: 'POST',
@@ -13,7 +17,7 @@ async function tick() {
         Authorization: `Bearer ${CRON_SECRET}`,
         'Content-Type': 'application/json',
       },
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(150000),
     });
     const text = await resp.text();
     if (!resp.ok) {
@@ -23,6 +27,8 @@ async function tick() {
     }
   } catch (err) {
     console.error('[scheduler] Tick failed:', err instanceof Error ? err.message : err);
+  } finally {
+    inFlight = false;
   }
 }
 
