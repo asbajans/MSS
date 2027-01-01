@@ -734,10 +734,18 @@ export function AdminDashboard({ username }: { username: string }) {
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Model</label>
                   <input
-                    value={String(siteForm.seo?.aiModel || 'gemini-3.8-flash')}
+                    list="ai-model-suggestions"
+                    value={String(siteForm.seo?.aiModel || 'gemini-3.5-flash-lite')}
                     onChange={(e) => setSiteForm({ ...siteForm, seo: { ...siteForm.seo, aiModel: e.target.value } })}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2"
                   />
+                  <datalist id="ai-model-suggestions">
+                    <option value="gemini-3.5-flash-lite" />
+                    <option value="gemini-flash-lite-latest" />
+                    <option value="gemini-3.1-flash-lite" />
+                    <option value="gemini-3.8-flash" />
+                    <option value="gpt-4o-mini" />
+                  </datalist>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block font-medium text-slate-700 mb-1">AI API Anahtarı</label>

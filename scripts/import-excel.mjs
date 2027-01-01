@@ -397,7 +397,7 @@ async function main() {
     websubEnabled: true,
     aiProvider: process.env.AI_PROVIDER || 'gemini',
     aiApiKey: process.env.AI_API_KEY || '',
-    aiModel: process.env.AI_MODEL || 'gemini-3.8-flash',
+    aiModel: process.env.AI_MODEL || 'gemini-3.5-flash-lite',
     aiBaseUrl: process.env.AI_BASE_URL || '',
     dailyPublishEnabled: true,
     publishHour: 9,

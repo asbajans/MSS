@@ -31,7 +31,7 @@ function getAiConfig(site: Site) {
   const model = (
     s.aiModel ||
     process.env.AI_MODEL ||
-    (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-3.8-flash')
+    (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite')
   ).trim();
   const baseUrl = (s.aiBaseUrl || process.env.AI_BASE_URL || '').trim();
   return { provider, apiKey, model, baseUrl };
@@ -43,6 +43,13 @@ const LOCALE_LANGUAGE_NAMES: Record<Locale, string> = {
   de: 'German',
   ar: 'Arabic',
 };
+
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+];
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -58,13 +65,15 @@ async function callLlmJson(site: Site, systemPrompt: string, userPrompt: string)
     throw new Error('AI API anahtarı ayarlanmamış. /admin > Domain Ayarları bölümünden Gemini veya OpenAI anahtarı ekleyin.');
   }
 
-  const maxAttempts = 2;
+  if (cfg.provider === 'gemini') {
+    const modelsToTry = Array.from(new Set([cfg.model, ...GEMINI_FALLBACK_MODELS].filter(Boolean)));
+    let lastError = 'Gemini request failed';
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const startedAt = Date.now();
-    try {
-      if (cfg.provider === 'gemini') {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const modelName = modelsToTry[i];
+      const timeoutMs = i === 0 && modelsToTry.length > 1 ? 28000 : 45000;
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
         const resp = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -77,25 +86,49 @@ async function callLlmJson(site: Site, systemPrompt: string, userPrompt: string)
               responseMimeType: 'application/json',
             },
           }),
-          signal: AbortSignal.timeout(85000),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         const text = await resp.text();
         if (!resp.ok) {
-          if (attempt < maxAttempts && isTransientStatus(resp.status)) {
-            await sleep(2500);
+          if (resp.status === 401 || resp.status === 403) {
+            throw new Error(`Gemini API HTTP ${resp.status}: ${text.slice(0, 400)}`);
+          }
+          lastError = `[${modelName}] HTTP ${resp.status}: ${text.slice(0, 260)}`;
+          if (resp.status === 404 || resp.status === 429 || resp.status >= 500) {
             continue;
           }
-          throw new Error(`Gemini API HTTP ${resp.status}: ${text.slice(0, 400)}`);
+          throw new Error(lastError);
         }
         const json = JSON.parse(text) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
         const out = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!out) throw new Error('Gemini returned empty response');
+        if (!out) {
+          lastError = `[${modelName}] Empty response`;
+          continue;
+        }
         return out;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/Gemini API HTTP (401|403)/.test(msg)) {
+          throw err;
+        }
+        lastError = `[${modelName}] ${msg}`;
+        if (i < modelsToTry.length - 1) {
+          await sleep(400);
+          continue;
+        }
       }
+    }
 
-      // OpenAI or custom OpenAI-compatible endpoint
+    throw new Error(`Gemini tüm modellerde başarısız oldu (${modelsToTry.join(', ')}): ${lastError}`);
+  }
+
+  // OpenAI or custom OpenAI-compatible endpoint
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const startedAt = Date.now();
+    try {
       const url = cfg.baseUrl
         ? `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`
         : 'https://api.openai.com/v1/chat/completions';
@@ -134,7 +167,7 @@ async function callLlmJson(site: Site, systemPrompt: string, userPrompt: string)
       const elapsed = Date.now() - startedAt;
       const isHttpFatal =
         err instanceof Error &&
-        /(Gemini|OpenAI) API HTTP (400|401|403|404)/.test(err.message);
+        /OpenAI API HTTP (400|401|403|404)/.test(err.message);
       if (isHttpFatal || attempt >= maxAttempts || elapsed > 40000) {
         throw err;
       }
